@@ -83,7 +83,8 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
   const suggestedIds = typeof guide.controlId === "string" ? [guide.controlId] : guide.controlId;
   const firstInputs = exercise.inputs.filter(({ id }) => suggestedIds.includes(id));
   const otherPolicyInputs = exercise.inputs.filter(({ id, reference }) => !suggestedIds.includes(id) && reference !== undefined);
-  const sharedInputs = exercise.inputs.filter(({ id, reference }) => id !== guide.controlId && reference === undefined);
+  const sharedInputs = exercise.inputs.filter(({ reference }) => reference === undefined);
+  const assumptionGroups = new Set(sharedInputs.flatMap(({ assumptionGroup }) => assumptionGroup ? [assumptionGroup] : []));
   const keyOutcomes = [guide.outcomeId, guide.costId];
   const orderedOutcomes = [
     ...keyOutcomes.flatMap((id) => outcomes.filter((outcome) => outcome.id === id)),
@@ -142,8 +143,14 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
           <details className="programme-other-settings">
             <summary>All other settings</summary>
             <InputGroup title="Other policy settings" inputs={otherPolicyInputs} draft={draft} onChange={changeDraft} />
-            <InputGroup title="Shared assumptions" inputs={sharedInputs} draft={draft} onChange={changeDraft} />
+            <InputGroup title="Shared assumptions" inputs={sharedInputs.filter(({ assumptionGroup }) => !assumptionGroup)} draft={draft} onChange={changeDraft} />
           </details>
+          {Array.from(assumptionGroups, (group) => (
+            <details key={group} className="programme-other-settings">
+              <summary>{group}</summary>
+              <InputGroup title="Shared assumptions" inputs={sharedInputs.filter(({ assumptionGroup }) => assumptionGroup === group)} draft={draft} onChange={changeDraft} />
+            </details>
+          ))}
           <div className="programme-actions">
             <button className="primary-button" type="submit">Compare scenarios</button>
             <button className="secondary-button" type="button" onClick={reset}>Reset defaults</button>

@@ -173,6 +173,49 @@ try {
     assert(uninterrupted['combined-shortfall'] === both['combined-shortfall'], 'complete cover should offset the fuel loss');
   });
 
+  test('energy mix build and running costs include storage, grid work, fuel and maintenance', () => {
+    const inputs = initialProgrammeInputs(electricityMix.inputs);
+    const calculate = (overrides) => Object.fromEntries(
+      electricityMix.calculate({ ...inputs, ...overrides }).map(({ id, value }) => [id, value]),
+    );
+    const baseline = calculate({});
+    assertClose(baseline['build-cost'], 936.782, 1e-9, 'construction costs should include the battery and grid allowance');
+    assertClose(baseline['running-cost'], 27.474322485714293, 1e-9, 'expected running cost at the typical annual load');
+    assertClose(baseline['running-cost'], baseline['fixed-om'] + baseline['variable-om'] + baseline['alternative-fuel-cost'], 1e-9, 'running cost should reconcile to its components');
+    assert(baseline['annual-unmet'] === 0, 'the example should cover typical annual energy demand');
+
+    const longerBattery = calculate({ storageHours: 8 });
+    assertClose(longerBattery['build-cost'] - baseline['build-cost'], 29.15, 1e-9, 'more battery energy should increase construction costs');
+    assertClose(longerBattery['fixed-om'] - baseline['fixed-om'], 0.4, 1e-9, 'more battery energy should increase maintenance costs');
+    const dearerGas = calculate({ gasFuelPrice: 30 });
+    assert(dearerGas['running-cost'] > baseline['running-cost'] && dearerGas['build-cost'] === baseline['build-cost'], 'fuel prices should feed through to the annual running cost');
+
+    const empty = calculate({ solarMW: 0, windMW: 0, nuclearMW: 0, gasMW: 0, coalMW: 0, storageMW: 0 });
+    assert(empty['build-cost'] === 0 && empty['running-cost'] === 0 && empty['full-mix-online'] === 0, 'an empty portfolio should have no project cost or duration');
+    assertClose(empty['annual-unmet'], 735.84, 1e-9, 'an empty portfolio should leave all annual demand uncovered');
+  });
+
+  test('energy mix delivery milestones reflect project lead times and the shared grid schedule', () => {
+    const inputs = initialProgrammeInputs(electricityMix.inputs);
+    const calculate = (overrides) => Object.fromEntries(
+      electricityMix.calculate({ ...inputs, ...overrides }).map(({ id, value }) => [id, value]),
+    );
+    const baseline = calculate({});
+    assert(baseline['first-generation-online'] === 3 && baseline['full-mix-online'] === 7, 'parallel projects should span the first and last generating assets');
+    assert(baseline['generation-by-year'] === 200 && baseline['shortfall-by-year'] === 674, 'only the commissioned projects should contribute at year five');
+
+    const nuclear = calculate({ nuclearMW: 40, coalMW: 0 });
+    const withoutPremium = calculate({ nuclearMW: 40, coalMW: 0, nuclearPremium: 0 });
+    assert(nuclear['full-mix-online'] === 15 && nuclear['generation-by-year'] === 200, 'hypothetical nuclear should count only after it comes online');
+    assertClose(nuclear['build-cost'] - withoutPremium['build-cost'], 545.5296, 1e-9, 'the first-project premium should apply to nuclear equipment plus the network allowance');
+    const atCommissioning = calculate({ nuclearMW: 40, coalMW: 0, checkYear: 15 });
+    assert(atCommissioning['generation-by-year'] === 240 && atCommissioning['shortfall-by-year'] === atCommissioning['combined-shortfall'], 'the year check should match the full stress test when delivery is complete');
+
+    const gridDelay = calculate({ gridLeadYears: 9 });
+    assert(gridDelay['first-generation-online'] === 9 && gridDelay['full-mix-online'] === 9, 'pending grid work should delay both generation and storage');
+    assert(gridDelay['generation-by-year'] === 0 && gridDelay['shortfall-by-year'] === 1_260, 'a delay beyond the target year should leave the new mix unavailable');
+  });
+
   test('diesel reserves cover shortfalls until either stock volume or daily deliveries fall short', () => {
     assert(isIssueStudy(`${programmeSettingsPrefix}${dieselResilience.id}`), 'the diesel comparison should open directly');
     const inputs = initialProgrammeInputs(dieselResilience.inputs);

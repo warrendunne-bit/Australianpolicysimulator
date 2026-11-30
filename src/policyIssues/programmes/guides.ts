@@ -14,13 +14,13 @@ export interface ProgrammeGuide {
 export const programmeGuides: Readonly<Record<string, ProgrammeGuide>> = {
   [electricityMixId]: {
     controlId: ['solarMW', 'windMW', 'nuclearMW', 'gasMW', 'coalMW'],
-    action: 'Move the same number of MW from one source to another to compare mixes at equal installed capacity. Open All other settings to test longer storage or more fuel from independent suppliers.',
-    population: 'An illustrative power system serving the same level of electricity demand in both cases.',
-    timeframe: 'Three four-hour tests and one 12-hour test, with annual fuel contract costs shown separately.',
+    action: 'Move the same number of MW from one source to another. Compare build and running costs, then check how much power is ready by your target year. Use the assumptions below to change fuel prices, project lead times and the year you want to check.',
+    population: 'Two illustrative new-build mixes facing the same electricity demand.',
+    timeframe: 'Planning through commissioning, a typical operating year, and four short stress tests.',
     outcomeId: 'combined-shortfall',
-    costId: 'alternative-fuel-cost',
-    interpretation: 'Read the shortfall for each disruption. A mix that covers a short evening may run short in a longer event. Independent fuel suppliers can keep some gas and coal plants running if the other routes fail.',
-    evaluation: 'Use actual weather and demand histories, equipment outages and regional fuel delivery data to compare whole-system costs and how often customers could lose power.',
+    costId: 'build-cost',
+    interpretation: 'Read running costs alongside annual demand uncovered, since generating less can cost less. The year check shows how much of the calm-night shortfall remains while projects are still being built.',
+    evaluation: 'Check project budgets, approval and grid connection dates against the assumed schedule. Use hourly weather, demand, equipment outages and fuel delivery data to estimate running costs and the risk of losing power.',
   },
   [dieselResilienceId]: {
     controlId: 'reserveDays',

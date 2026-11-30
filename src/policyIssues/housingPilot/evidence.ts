@@ -76,7 +76,7 @@ export const evidenceProposals: readonly EvidenceProposal[] = [
     action: "Compare how different generation mixes hold up in a weather lull, a fuel interruption or a large plant outage. Check whether alternative suppliers can deliver independently of the disrupted route. For diesel, assess local inputs, alternative imports, reserve delivery and lower demand.",
     judgement: "Costs depend on local conditions",
     status: "Programme comparison",
-    simulatorUse: "The energy mix comparison tests solar, wind, hypothetical nuclear, gas, coal and storage during four disruptions. The diesel comparison tests local refining, alternative imports, reserves and demand. Two other comparisons cover peak electricity costs and backup for public buildings.",
+    simulatorUse: "The energy mix comparison estimates build costs, annual running costs and when capacity comes online, alongside four tests of supply disruptions. The diesel comparison tests local refining, alternative imports, reserves and demand. Two other comparisons cover peak electricity costs and backup for public buildings.",
     outcomes: "Compare electricity left unmet under different shocks, exposure to common fuel supply routes, the cost and time to build, and emissions. Track diesel made with Australian inputs, reserves that can be delivered and fuel reaching essential users.",
     sources: [
       {
@@ -100,9 +100,19 @@ export const evidenceProposals: readonly EvidenceProposal[] = [
         interpretation: "Assesses how different gas supply, storage and pipeline investments could change peak-day shortfalls in eastern and central Australia.",
       },
       {
-        title: "CSIRO and AEMO, GenCost 2025–26",
-        url: "https://www.csiro.au/en/research/technology-space/energy/electricity-transition/gencost",
-        interpretation: "Estimates new-build generation and storage costs and compares costs across whole-system mixes. The simulator uses assumed stress conditions and prices for alternative fuel contracts.",
+        title: "CSIRO and AEMO, GenCost 2025–26 final report",
+        url: "https://www.csiro.au/-/media/Energy/GenCost-2025-26-Final/GenCost_2025-26_Final_Report_20260715.pdf",
+        interpretation: "Tables B.1, B.5 and B.9 supply the default equipment, generation maintenance and fuel benchmarks. Table 2-1 provides the illustrative cost premium for the first Australian nuclear project.",
+      },
+      {
+        title: "CSIRO, GenCost questions on nuclear development time",
+        url: "https://www.csiro.au/en/research/technology-space/energy/Electricity-transition/GenCost/FAQ-GenCost",
+        interpretation: "Explains why the first nuclear project in Australia would need time for enabling work, site selection, approvals and connection in addition to construction. Lead times in the simulator are editable scenario assumptions.",
+      },
+      {
+        title: "GHD for AEMO, 2025 Energy Technology Cost and Technical Parameter Review",
+        url: "https://www.aemo.com.au/-/media/files/stakeholder_consultation/consultations/nem-consultations/2025/draft-2026-fau/ghd-2025-energy-technology-cost-and-technical-parameter-report.pdf",
+        interpretation: "Table 6.4 provides the four-hour battery maintenance benchmark. The simulator scales that rate by battery energy capacity.",
       },
       {
         title: "Environment Protection and Biodiversity Conservation Act 1999, section 140A",

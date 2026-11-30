@@ -5,6 +5,7 @@ export interface PolicyInput {
   initial: number;
   /** An omitted reference means both scenarios share the user's setting. */
   reference?: number;
+  assumptionGroup?: string;
   min: number;
   max: number;
   step: number;
