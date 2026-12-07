@@ -4,13 +4,13 @@ import { HousingPilot } from './housingPilot/HousingPilot';
 import { defaultHousingPilotSettings, housingPilotAssumptions } from './housingPilot/model';
 import { PilotEvidenceRegister } from './housingPilot/PilotEvidenceRegister';
 import { PolicyProposals, type ProgrammeScenarios } from './programmes/PolicyProposals';
-import { energyIssueId, housingOwnershipSection, housingPilotSettingsSection, preventionFollowupSection, programmeSettingsPrefix, proposalEvidencePrefix, proposalPath, regionalElectricityId } from './programmes/routes';
+import { electricityMixId, energyIssueId, housingOwnershipSection, housingPilotSettingsSection, preventionFollowupSection, programmeSettingsPrefix, proposalEvidencePrefix, proposalPath } from './programmes/routes';
 import { TradeExposure } from './trade';
 import { CountryVision, useCountryVision } from './vision';
 import './tools.css';
 
 const comparisonForSection = new Map([
-  [`${proposalPath}${energyIssueId}`, regionalElectricityId],
+  [`${proposalPath}${energyIssueId}`, electricityMixId],
   [preventionFollowupSection, 'preventive-health'],
 ]);
 

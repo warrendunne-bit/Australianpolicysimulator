@@ -7,6 +7,7 @@ import { compareProgramme, initialProgrammeInputs, type ProgrammeInputs } from "
 import { dieselResilience } from "./dieselResilience";
 import { economicExercises } from "./economic";
 import { electricityMix } from "./electricityMix";
+import { EnergyMixLink } from "./EnergyMixLink";
 import { EnergyMixVisual } from "./EnergyMixVisual";
 import { programmeGuides } from "./guides";
 import { householdExercises } from "./households";
@@ -129,8 +130,8 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
   return (
     <>
       {issueId === energyIssueId ? (
-        <IssueBrief id={issueId} simulationId={`${programmeSettingsPrefix}${regionalElectricityId}`} simulationLabel="Compare supply and cost" interventionHeading="How to secure supply and manage costs">
-          <a href={`#${programmeSettingsPrefix}${electricityMixId}`}>Compare energy mixes</a>
+        <IssueBrief id={issueId} simulationId={`${programmeSettingsPrefix}${regionalElectricityId}`} simulationLabel="Compare supply and cost"
+          featuredComparison={<EnergyMixLink />} interventionHeading="How to secure supply and manage costs">
           <a href={`#${programmeSettingsPrefix}${dieselResilienceId}`}>Compare diesel resilience</a>
           <a href={`#${programmeSettingsPrefix}${energyIssueId}`}>Compare public building upgrades</a>
         </IssueBrief>
@@ -230,6 +231,7 @@ export function PolicyProposals({ selected, scenarios, onCompare }: {
         <>
           <header className="panel programme-intro programme-catalogue-intro">
             <h2 id="policy-proposals-title" tabIndex={-1}>Ten major issues facing Australia</h2>
+            <EnergyMixLink />
             <p>Explore the long-term challenges identified in <em>Australian prosperity, wellbeing and resilience</em>. Choose a question to see what’s driving the issue, then test a policy response.</p>
           </header>
           <ul className="programme-catalogue">

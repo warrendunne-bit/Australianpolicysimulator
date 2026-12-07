@@ -7,6 +7,7 @@ import {
   type ImmigrationSimulationYear,
 } from '../../topics/immigration';
 import { getActiveBaselineVersion } from '../../model';
+import { EnergyMixLink } from '../../policyIssues/programmes/EnergyMixLink';
 
 const PROJECTION_YEARS = [IMMIGRATION_START_YEAR, IMMIGRATION_START_YEAR + 5, IMMIGRATION_START_YEAR + 10, IMMIGRATION_START_YEAR + 20];
 
@@ -63,6 +64,7 @@ export function BaselineHomePage({ mode = 'today', onSectionChange }: BaselineHo
         <div>
           <p className="eyebrow">Current-policy baseline · modelled scenario, not a forecast</p>
           <h2>Where is Australia heading?</h2>
+          {mode === 'today' && <EnergyMixLink />}
           <p>
             Start with the current path before choosing a policy. This baseline uses the existing
             immigration scenario engine to show how population, housing, services, government capacity,
