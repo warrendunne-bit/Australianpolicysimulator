@@ -6,8 +6,12 @@ export function initialProgrammeInputs(inputs: readonly PolicyInput[]): Programm
   return Object.fromEntries(inputs.map(({ id, initial }) => [id, initial]));
 }
 
+export function referenceProgrammeInputs(inputs: readonly PolicyInput[], values: ProgrammeInputs): ProgrammeInputs {
+  return Object.fromEntries(inputs.map(({ id, reference }) => [id, reference ?? values[id]]));
+}
+
 export function compareProgramme(exercise: PolicyExercise, values: ProgrammeInputs) {
-  const referenceValues = Object.fromEntries(exercise.inputs.map(({ id, reference }) => [id, reference ?? values[id]]));
+  const referenceValues = referenceProgrammeInputs(exercise.inputs, values);
   const referenceOutcomes = new Map(exercise.calculate(referenceValues).map((outcome) => [outcome.id, outcome]));
   return exercise.calculate(values).map((outcome) => ({
     ...outcome,

@@ -39,12 +39,12 @@ try {
   const { issueBriefs } = await server.ssrLoadModule('/policyIssues/issueBriefs.ts');
   const { dieselResilience } = await server.ssrLoadModule('/policyIssues/programmes/dieselResilience.ts');
   const { economicExercises } = await server.ssrLoadModule('/policyIssues/programmes/economic.ts');
-  const { electricityMix } = await server.ssrLoadModule('/policyIssues/programmes/electricityMix.ts');
+  const { electricityMix, getElectricityMixSnapshot } = await server.ssrLoadModule('/policyIssues/programmes/electricityMix.ts');
   const { regionalElectricity } = await server.ssrLoadModule('/policyIssues/programmes/regionalElectricity.ts');
   const { householdExercises } = await server.ssrLoadModule('/policyIssues/programmes/households.ts');
   const { comparePreventionFollowup } = await server.ssrLoadModule('/policyIssues/programmes/preventionFollowup.ts');
   const { communityExercises } = await server.ssrLoadModule('/policyIssues/programmes/community.ts');
-  const { initialProgrammeInputs, compareProgramme } = await server.ssrLoadModule('/policyIssues/programmes/comparison.ts');
+  const { initialProgrammeInputs, referenceProgrammeInputs, compareProgramme } = await server.ssrLoadModule('/policyIssues/programmes/comparison.ts');
   const { programmeGuides } = await server.ssrLoadModule('/policyIssues/programmes/guides.ts');
   const { proposalHref, housingOwnershipSection, programmeSettingsPrefix } = await server.ssrLoadModule('/policyIssues/programmes/routes.ts');
   const { isIssueStudy } = await server.ssrLoadModule('/policyIssues/issueRouting.ts');
@@ -214,6 +214,44 @@ try {
     const gridDelay = calculate({ gridLeadYears: 9 });
     assert(gridDelay['first-generation-online'] === 9 && gridDelay['full-mix-online'] === 9, 'pending grid work should delay both generation and storage');
     assert(gridDelay['generation-by-year'] === 0 && gridDelay['shortfall-by-year'] === 1_260, 'a delay beyond the target year should leave the new mix unavailable');
+  });
+
+  test('the illustrated reference and proposed mixes use the same applied inputs and year as the comparison', () => {
+    const inputs = { ...initialProgrammeInputs(electricityMix.inputs), gridLeadYears: 6, checkYear: 6, nuclearMW: 45, gasFuelPrice: 21 };
+    const rows = Object.fromEntries(compareProgramme(electricityMix, inputs).map(row => [row.id, row]));
+    const reference = referenceProgrammeInputs(electricityMix.inputs, inputs);
+    for (const [values, column] of [[inputs, 'value'], [reference, 'reference']]) {
+      const mix = getElectricityMixSnapshot(values, inputs.checkYear);
+      assert(mix.buildCost === rows['build-cost'][column] && mix.runningCost === rows['running-cost'][column], 'full-mix costs must agree with the table');
+      assert(mix.onlineMW === rows['generation-by-year'][column] && mix.calmNight.unmetMWh === rows['shortfall-by-year'][column], 'the selected year must agree with the table');
+      assert(mix.projects.length === 6 && mix.projects.every(project => project.readyYear >= 6), 'all technology dates must respect the delayed shared grid');
+      assert(mix.projects.find(project => project.id === 'battery').online, 'grid and battery must both be ready in year six');
+      const nuclear = mix.projects.find(project => project.id === 'nuclear');
+      assert(!nuclear.online && nuclear.capacityMW === (column === 'value' ? 45 : 0), 'a planned hypothetical project must be distinct from an omitted technology');
+      const complete = getElectricityMixSnapshot(values, mix.fullMixYears);
+      assert(complete.buildCost === mix.buildCost && complete.runningCost === mix.runningCost, 'the year selector must not change full-mix costs');
+      assert(complete.calmNight.unmetMWh === rows['combined-shortfall'][column], 'the completed scene must agree with the full-mix stress test');
+    }
+  });
+
+  test('calm-night delivery distinguishes generation, storage and unserved energy as projects come online', () => {
+    const inputs = initialProgrammeInputs(electricityMix.inputs);
+    const empty = { ...inputs, solarMW: 0, windMW: 0, nuclearMW: 0, gasMW: 0, coalMW: 0, storageMW: 0 };
+    const scenarios = [
+      [empty, 40, 0, 0, 1_260],
+      [inputs, 0, 0, 0, 1_260],
+      [inputs, 2, 0, 100, 1_160],
+      [inputs, 5, 486, 100, 674],
+      [{ ...inputs, demandMW: 5 }, 5, 60, 0, 0],
+      [{ ...inputs, demandMW: 0 }, 7, 0, 0, 0],
+    ];
+    for (const [values, year, generation, battery, unmet] of scenarios) {
+      const snapshot = getElectricityMixSnapshot(values, year);
+      const night = snapshot.calmNight;
+      assert(night.hours === 12 && night.generationMWh === generation && night.batteryMWh === battery && night.unmetMWh === unmet, `unexpected energy balance in year ${year}`);
+      assert(night.generationMWh + night.batteryMWh + night.unmetMWh === night.demandMWh, 'the delivered and unmet energy must sum to the actual demand');
+      assert(snapshot.projects.filter(project => project.capacityMW === 0).every(project => !project.online), 'zero-capacity projects must stay absent');
+    }
   });
 
   test('diesel reserves cover shortfalls until either stock volume or daily deliveries fall short', () => {

@@ -71,16 +71,16 @@ export const electricityMixCostInputs = [
   ...technologyAssumptions.map((input) => ({ ...input, assumptionGroup: 'Technology costs and lead times' })),
 ];
 
-export function estimateElectricityMixCosts(values: Readonly<Record<string, number>>, annualContractCost: number) {
+export function estimateElectricityMixCosts(values: Readonly<Record<string, number>>, annualContractCost: number, year: number) {
   const fuelPrices = { solar: 0, wind: 0, nuclear: 1.2, gas: values.gasFuelPrice, coal: values.coalFuelPrice };
   const projects = generators.map((generator) => {
-    const capacityId = `${generator.id}MW`;
-    const capacity = values[capacityId];
+    const capacity = values[`${generator.id}MW`];
     const premium = generator.id === 'nuclear' ? values.nuclearPremium / 100 : 0;
     return {
-      capacityId,
-      capacity,
-      years: Math.max(values.gridLeadYears, values[`${generator.id}LeadYears`]),
+      id: generator.id,
+      label: generator.label,
+      capacityMW: capacity,
+      readyYear: Math.max(values.gridLeadYears, values[`${generator.id}LeadYears`]),
       buildCost: capacity * values[`${generator.id}BuildCost`] * (1 + premium) / thousandsPerMillion,
       fixedOM: capacity * generator.fixedOM / thousandsPerMillion,
       annualMWh: capacity * hoursPerYear * generator.capacityFactor,
@@ -104,12 +104,17 @@ export function estimateElectricityMixCosts(values: Readonly<Record<string, numb
     remainingDemand -= generated;
   }
 
-  const activeProjects = projects.filter(({ capacity }) => capacity > 0);
-  const generatorTimes = activeProjects.map(({ years }) => years);
-  const batteryYears = values.storageMW > 0 ? Math.max(values.gridLeadYears, values.batteryLeadYears) : 0;
-  const onlineGeneration = projects.map(({ capacityId, capacity, years }) => [
-    capacityId, years <= values.checkYear ? capacity : 0,
-  ] as const);
+  const battery = {
+    id: 'battery' as const, label: 'Battery storage', capacityMW: values.storageMW,
+    readyYear: Math.max(values.gridLeadYears, values.batteryLeadYears),
+  };
+  const schedule = [...projects, battery].map(({ id, label, capacityMW, readyYear }) => ({
+    id, label, capacityMW, readyYear, online: capacityMW > 0 && readyYear <= year,
+  }));
+  const generatorTimes = projects.filter(({ capacityMW }) => capacityMW > 0).map(({ readyYear }) => readyYear);
+  const onlineSettings = Object.fromEntries(schedule.map(({ id, capacityMW, online }) => [
+    id === 'battery' ? 'storageMW' : `${id}MW`, online ? capacityMW : 0,
+  ]));
   return {
     buildCost,
     fixedOM,
@@ -117,11 +122,9 @@ export function estimateElectricityMixCosts(values: Readonly<Record<string, numb
     runningCost: fixedOM + variableCost + annualContractCost,
     annualUnmetGWh: remainingDemand / 1_000,
     firstGenerationYears: generatorTimes.length ? Math.min(...generatorTimes) : 0,
-    fullMixYears: Math.max(batteryYears, ...generatorTimes),
-    onlineMW: onlineGeneration.reduce((total, [, capacity]) => total + capacity, 0),
-    onlineSettings: {
-      ...Object.fromEntries(onlineGeneration),
-      storageMW: batteryYears <= values.checkYear ? values.storageMW : 0,
-    },
+    fullMixYears: Math.max(battery.capacityMW > 0 ? battery.readyYear : 0, ...generatorTimes),
+    onlineMW: projects.reduce((total, { id }) => total + onlineSettings[`${id}MW`], 0),
+    onlineSettings,
+    projects: schedule,
   };
 }

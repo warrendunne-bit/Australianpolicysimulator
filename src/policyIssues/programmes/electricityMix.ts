@@ -1,4 +1,5 @@
 import { round } from '../core/modelMath';
+import type { ProgrammeInputs } from './comparison';
 import { electricityMixCostInputs, estimateElectricityMixCosts } from './electricityMixCosts';
 import { electricityMixId, energyIssueId } from './routes';
 import type { PolicyExercise } from './types';
@@ -16,7 +17,7 @@ const stressPeriods = [
   { id: 'plant-outage', label: 'Calm evening with a large plant offline', hours: 4, solar: 0, wind: 0.1, fuelDisrupted: false, plantOutage: true },
 ];
 
-function stressShortfall(values: Readonly<Record<string, number>>, period: (typeof stressPeriods)[number]) {
+function stressBalance(values: ProgrammeInputs, period: (typeof stressPeriods)[number]) {
   const { solarMW, windMW, gasMW, coalMW, nuclearMW, storageMW, storageHours } = values;
   const fuelLoss = period.fuelDisrupted ? values.fuelLoss / 100 : 0;
   const availableGas = gasMW * (1 - (1 - values.independentGas / 100) * fuelLoss) * thermalAvailability;
@@ -29,8 +30,25 @@ function stressShortfall(values: Readonly<Record<string, number>>, period: (type
     + availableGas + availableCoal + availableNuclear - lostOutput;
   const energyGap = Math.max(0, values.demandMW - generation) * period.hours;
   const energyFromStorage = Math.min(energyGap, storageMW * period.hours, storageMW * storageHours);
-  return round(energyGap - energyFromStorage);
+  const demandMWh = values.demandMW * period.hours;
+  const batteryMWh = round(energyFromStorage);
+  const unmetMWh = round(energyGap - energyFromStorage);
+  return {
+    hours: period.hours, demandMWh, generationMWh: round(demandMWh - batteryMWh - unmetMWh), batteryMWh, unmetMWh,
+  };
 }
+
+export function getElectricityMixSnapshot(values: ProgrammeInputs, year: number) {
+  const independentCapacity = (values.gasMW * values.independentGas + values.coalMW * values.independentCoal) / 100;
+  const annualContractCost = independentCapacity * values.contractCost / 1_000;
+  const { onlineSettings, ...costs } = estimateElectricityMixCosts(values, annualContractCost, year);
+  return {
+    ...costs, independentCapacity, annualContractCost,
+    calmNight: stressBalance({ ...values, ...onlineSettings }, calmNight),
+  };
+}
+
+export type ElectricityMixSnapshot = ReturnType<typeof getElectricityMixSnapshot>;
 
 export const electricityMix: PolicyExercise = {
   id: electricityMixId,
@@ -66,16 +84,13 @@ export const electricityMix: PolicyExercise = {
     ...electricityMixCostInputs,
   ],
   calculate: (values) => {
-    const { solarMW, windMW, nuclearMW, gasMW, coalMW, storageMW, storageHours, independentGas, independentCoal } = values;
-    const independentCapacity = (gasMW * independentGas + coalMW * independentCoal) / 100;
-    const annualContractCost = independentCapacity * values.contractCost / 1_000;
-    const costs = estimateElectricityMixCosts(values, annualContractCost);
-    const byYearShortfall = stressShortfall({ ...values, ...costs.onlineSettings }, calmNight);
+    const { solarMW, windMW, nuclearMW, gasMW, coalMW, storageMW, storageHours } = values;
+    const costs = getElectricityMixSnapshot(values, values.checkYear);
     const stressOutcomes = stressPeriods.map((period) => ({
       id: period.id,
       label: period.label,
       description: `${period.hours} hours after the full mix is online`,
-      value: stressShortfall(values, period),
+      value: stressBalance(values, period).unmetMWh,
       unit: 'MWh unmet',
       decimals: 1,
     }));
@@ -85,14 +100,14 @@ export const electricityMix: PolicyExercise = {
       { id: 'full-mix-online', label: 'Time until the full mix is online', value: costs.fullMixYears, unit: 'years from planning start' },
       { id: 'first-generation-online', label: 'Time until first generation is online', value: costs.firstGenerationYears, unit: 'years from planning start' },
       { id: 'generation-by-year', label: `Generation capacity online by year ${values.checkYear}`, value: costs.onlineMW, unit: 'MW' },
-      { id: 'shortfall-by-year', label: `Calm night shortfall in year ${values.checkYear}`, value: byYearShortfall, unit: 'MWh unmet', decimals: 1, description: '12 hours of disrupted fuel, using the mix online by this year' },
+      { id: 'shortfall-by-year', label: `Calm night shortfall in year ${values.checkYear}`, value: costs.calmNight.unmetMWh, unit: 'MWh unmet', decimals: 1, description: '12 hours of disrupted fuel, using the mix online by this year' },
       ...stressOutcomes,
       { id: 'annual-unmet', label: 'Demand uncovered in the annual energy budget', value: costs.annualUnmetGWh, unit: 'GWh per year', decimals: 1 },
       { id: 'fixed-om', label: 'Annual fixed operating and maintenance cost', value: costs.fixedOM, unit: 'A$ million per year', decimals: 1 },
       { id: 'variable-om', label: 'Annual fuel and variable operating cost', value: costs.variableCost, unit: 'A$ million per year', decimals: 1 },
-      { id: 'alternative-fuel-cost', label: 'Annual cost of alternative fuel contracts', value: annualContractCost, unit: 'A$ million per year', decimals: 2 },
+      { id: 'alternative-fuel-cost', label: 'Annual cost of alternative fuel contracts', value: costs.annualContractCost, unit: 'A$ million per year', decimals: 2 },
       { id: 'installed-generation', label: 'Total installed generation capacity', value: solarMW + windMW + nuclearMW + gasMW + coalMW, unit: 'MW' },
-      { id: 'exposed-fossil-capacity', label: 'Gas and coal capacity reliant on exposed suppliers', value: gasMW + coalMW - independentCapacity, unit: 'MW', decimals: 1 },
+      { id: 'exposed-fossil-capacity', label: 'Gas and coal capacity reliant on exposed suppliers', value: gasMW + coalMW - costs.independentCapacity, unit: 'MW', decimals: 1 },
       { id: 'usable-storage', label: 'Usable energy in storage at the start of each test', value: storageMW * storageHours, unit: 'MWh' },
     ];
   },

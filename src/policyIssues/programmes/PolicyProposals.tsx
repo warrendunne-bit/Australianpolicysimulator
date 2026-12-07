@@ -7,6 +7,7 @@ import { compareProgramme, initialProgrammeInputs, type ProgrammeInputs } from "
 import { dieselResilience } from "./dieselResilience";
 import { economicExercises } from "./economic";
 import { electricityMix } from "./electricityMix";
+import { EnergyMixVisual } from "./EnergyMixVisual";
 import { programmeGuides } from "./guides";
 import { householdExercises } from "./households";
 import { PreventionSensitivity } from "./PreventionSensitivity";
@@ -75,6 +76,10 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
   const [draft, setDraft] = useState(() => Object.fromEntries(exercise.inputs.map(({ id }) => [id, String(applied[id])])));
   const [announcement, setAnnouncement] = useState("");
   const results = useRef<HTMLElement>(null);
+  const visual = useRef<HTMLElement>(null);
+  const settings = useRef<HTMLFormElement>(null);
+  const [inspectionYear, setInspectionYear] = useState(applied.checkYear);
+  const isEnergyMix = exercise.id === electricityMixId;
   const outcomes = compareProgramme(exercise, applied);
   const pending = exercise.inputs.some(({ id }) => draft[id].trim() === "" || Number(draft[id]) !== applied[id]);
   const simulationId = `${programmeSettingsPrefix}${exercise.id}`;
@@ -96,19 +101,28 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
     setAnnouncement("");
   }
 
+  function changeInspectionYear(year: number) {
+    changeDraft("checkYear", String(year));
+    onCompare(exercise.id, { ...applied, checkYear: year });
+  }
+
   function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!event.currentTarget.reportValidity()) return;
-    onCompare(exercise.id, Object.fromEntries(exercise.inputs.map(({ id }) => [id, Number(draft[id])])));
+    const values = Object.fromEntries(exercise.inputs.map(({ id }) => [id, Number(draft[id])]));
+    onCompare(exercise.id, values);
+    if (isEnergyMix) setInspectionYear(values.checkYear);
     setAnnouncement("Comparison updated.");
-    results.current?.focus({ preventScroll: true });
-    results.current?.scrollIntoView?.({ block: "nearest" });
+    const target = isEnergyMix ? visual.current : results.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: isEnergyMix ? "start" : "nearest" });
   }
 
   function reset() {
     const defaults = initialProgrammeInputs(exercise.inputs);
     setDraft(Object.fromEntries(exercise.inputs.map(({ id }) => [id, String(defaults[id])])));
     onCompare(exercise.id, defaults);
+    if (isEnergyMix) setInspectionYear(defaults.checkYear);
     setAnnouncement("Illustrative defaults restored.");
   }
 
@@ -121,16 +135,22 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
           <a href={`#${programmeSettingsPrefix}${energyIssueId}`}>Compare public building upgrades</a>
         </IssueBrief>
       ) : <IssueBrief id={issueId} simulationId={simulationId} />}
-      <header className="panel programme-intro" id={simulationId}>
+      {isEnergyMix ? (
+        <EnergyMixVisual id={simulationId} sectionRef={visual} values={applied} inspectionYear={inspectionYear} pending={pending}
+          onYearChange={changeInspectionYear} onEdit={() => {
+            settings.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+            settings.current?.scrollIntoView({ block: 'start' });
+          }} />
+      ) : <header className="panel programme-intro" id={simulationId}>
         <h2 tabIndex={-1}>{exercise.title}</h2>
         <p>{exercise.description}</p>
         <dl className="programme-scope">
           <div><dt>Who or what is included</dt><dd>{guide.population}</dd></div>
           <div><dt>Time covered</dt><dd>{guide.timeframe}</dd></div>
         </dl>
-      </header>
+      </header>}
       <div className="programme-layout">
-        <form className="panel programme-controls" onSubmit={compare} aria-labelledby="programme-settings-heading"
+        <form className="panel programme-controls" ref={settings} onSubmit={compare} aria-labelledby="programme-settings-heading"
           onInvalidCapture={(event) => {
             if (event.target instanceof HTMLInputElement) {
               const details = event.target.closest('details');
@@ -186,6 +206,7 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
           </section>
           <details className="panel programme-method">
             <summary>Assumptions and scope</summary>
+            {isEnergyMix && <p>{exercise.description}</p>}
             <ul>{exercise.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
           </details>
         </div>

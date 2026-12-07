@@ -1,0 +1,16 @@
+.energy-facility {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .energy-facility[data-operating='true'] .energy-facility__rotor {
+    transform-origin: 0 0;
+    animation: energy-facility-turn 4.5s ease-in-out 1;
+  }
+}
+
+@keyframes energy-facility-turn {
+  to { transform: rotate(360deg); }
+}
