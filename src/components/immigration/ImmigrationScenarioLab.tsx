@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ComparisonTrend } from '../ComparisonTrend';
 import {
   IMMIGRATION_ASSUMPTION_DEFINITIONS,
   IMMIGRATION_CAUSE_EFFECT_MAP,
@@ -33,9 +34,9 @@ const MAJOR_ASSUMPTIONS: ImmigrationAssumptionKey[] = [
 
 const CHART_OPTIONS = [
   { key: 'population', label: 'Population', format: formatNumber },
-  { key: 'housingStressIndex', label: 'Housing demand and supply', format: formatIndex },
+  { key: 'housingStressIndex', label: 'Housing pressure', format: formatIndex },
   { key: 'labourSupplyIndex', label: 'Workforce and skills', format: formatIndex },
-  { key: 'stateBudgetPressure', label: 'Health and education capacity', format: formatIndex },
+  { key: 'stateBudgetPressure', label: 'State service pressure', format: formatIndex },
   { key: 'environmentalPressure', label: 'Environment and resources', format: formatIndex },
 ] as const;
 
@@ -244,8 +245,16 @@ export function ImmigrationScenarioLab() {
   const selectedYearResult = getYear(selectedRun.timeline, selectedYear);
   const baselineYearResult = getYear(baselineRun.timeline, selectedYear);
   const eventMarkers = buildEventMarkers(selectedRun.timeline);
-  const selectedEventMarker = eventMarkers.find((event) => event.year === selectedYear);
+  const selectedEventMarkers = eventMarkers.filter((event) => event.year === selectedYear);
   const selectedChartOption = CHART_OPTIONS.find((option) => option.key === chartKey) ?? CHART_OPTIONS[0];
+  const trend = selectedRun.timeline.map((year, index) => ({
+    year: year.year, reference: baselineRun.timeline[index][chartKey], proposed: year[chartKey],
+  }));
+  function inspectYear(year: number) {
+    setIsPlaying(false);
+    setSelectedYear(year);
+    setRunToYear((target) => Math.max(year, target));
+  }
   const topBenefits = selectedYearResult.tradeOffs.filter((item) => item.netImpact === 'positive').slice(0, 3);
   const topPressures = selectedYearResult.tradeOffs.filter((item) => item.netImpact === 'negative').slice(0, 3);
   const scenarioScore = calculateScenarioScore(selectedYearResult, scoreWeights);
@@ -394,9 +403,9 @@ export function ImmigrationScenarioLab() {
             </p>
           </div>
           <div className="year-control-grid compact-controls">
-            <button type="button" onClick={() => { setIsPlaying(false); setSelectedYear((year) => Math.max(IMMIGRATION_START_YEAR, year - 1)); }}>Previous year</button>
-            <button type="button" onClick={() => { setIsPlaying(false); setSelectedYear((year) => Math.min(2066, year + 1)); }}>Next year</button>
-            <button type="button" onClick={() => { setIsPlaying(false); setSelectedYear((year) => Math.min(2066, year + 5)); }}>Advance five years</button>
+            <button type="button" disabled={selectedYear === IMMIGRATION_START_YEAR} onClick={() => inspectYear(selectedYear - 1)}>Previous year</button>
+            <button type="button" disabled={selectedYear === 2066} onClick={() => inspectYear(selectedYear + 1)}>Next year</button>
+            <button type="button" disabled={selectedYear === 2066} onClick={() => inspectYear(Math.min(2066, selectedYear + 5))}>Advance five years</button>
             <button type="button" onClick={() => setIsPlaying((current) => !current)}>{isPlaying ? 'Pause' : 'Play'}</button>
             <button type="button" onClick={() => { setSelectedYear(runToYear); setIsPlaying(false); }}>Run to selected year</button>
             <button type="button" onClick={resetScenario}>Reset</button>
@@ -406,7 +415,7 @@ export function ImmigrationScenarioLab() {
         <div className="run-to-row">
           <label>
             Selected year
-            <input min={IMMIGRATION_START_YEAR} max={2066} type="range" value={selectedYear} onChange={(event) => { setIsPlaying(false); setSelectedYear(Number(event.target.value)); }} />
+            <input min={IMMIGRATION_START_YEAR} max={2066} type="range" value={selectedYear} onChange={(event) => inspectYear(Number(event.target.value))} />
             <strong>{selectedYear}</strong>
           </label>
           <label>
@@ -420,35 +429,16 @@ export function ImmigrationScenarioLab() {
           <article className="main-chart-card">
             <div className="panel-heading-row">
               <div>
-                <p className="eyebrow">Selectable chart</p>
                 <h4>{selectedChartOption.label}</h4>
               </div>
-              <select value={chartKey} onChange={(event) => setChartKey(event.target.value as ChartKey)}>
+              <select aria-label="Immigration chart measure" value={chartKey} onChange={(event) => setChartKey(event.target.value as ChartKey)}>
                 {CHART_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
               </select>
             </div>
-            <div className="baseline-chart" role="img" aria-label={`${selectedChartOption.label} baseline and selected scenario comparison`}>
-              {selectedRun.timeline.slice(0, 21).map((year, index) => {
-                const baseline = baselineRun.timeline[index];
-                const selectedValue = Number(year[chartKey]);
-                const baselineValue = Number(baseline[chartKey]);
-                const max = Math.max(...selectedRun.timeline.slice(0, 21).map((item) => Number(item[chartKey])), ...baselineRun.timeline.slice(0, 21).map((item) => Number(item[chartKey])));
-                return (
-                  <button
-                    className={year.year === selectedYear ? 'is-active' : ''}
-                    key={year.year}
-                    type="button"
-                    onClick={() => setSelectedYear(year.year)}
-                    title={`${year.year}: selected ${selectedChartOption.format(selectedValue)}, baseline ${selectedChartOption.format(baselineValue)}`}
-                  >
-                    <span className="baseline-bar" style={{ height: `${Math.max(8, (baselineValue / max) * 100)}%` }} />
-                    <span className="scenario-bar" style={{ height: `${Math.max(8, (selectedValue / max) * 100)}%` }} />
-                    <small>{year.year}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="chart-legend"><span>Current-policy baseline</span><span>Selected scenario</span></div>
+            <ComparisonTrend points={trend} position={selectedYear} period="Year" unit={chartKey === 'population' ? 'People' : 'Index points'}
+              referenceLabel="Current-policy baseline" proposedLabel="Selected scenario" format={selectedChartOption.format}
+              formatTick={chartKey === 'population' ? (value) => (value / 1e6).toFixed(1) + 'm' : (value) => value.toLocaleString('en-AU')}
+              markers={eventMarkers.map((marker) => ({ position: marker.year, label: marker.label }))} markerLabel="Threshold first reached" onSelect={inspectYear} />
           </article>
 
           <aside className="commentary-panel">
@@ -506,30 +496,25 @@ export function ImmigrationScenarioLab() {
           </details>
         </section>
 
-        <div className="timeline-event-strip">
-          {selectedRun.timeline.slice(0, 21).map((year) => {
-            const marker = eventMarkers.find((event) => event.year === year.year);
-            return (
-              <button className={year.year === selectedYear ? 'is-active' : ''} key={year.year} type="button" onClick={() => setSelectedYear(year.year)}>
-                <strong>{year.year}</strong>
-                {marker ? <span title={marker.explanation}>{marker.label}</span> : <small>No marker</small>}
-              </button>
-            );
-          })}
+        <div className="timeline-event-strip" role="group" aria-label="Thresholds reached during the scenario">
+          {eventMarkers.map((marker) => <button className={marker.year === selectedYear ? 'is-active' : ''} key={marker.id}
+            aria-pressed={marker.year === selectedYear} type="button" onClick={() => inspectYear(marker.year)}>
+            <strong>{marker.year}</strong><span>{marker.label}</span>
+          </button>)}
         </div>
 
         <article className="event-detail-card">
-          <h4>Selected event marker</h4>
-          {selectedEventMarker ? (
-            <>
+          <h4>Event marker · {selectedYear}</h4>
+          {selectedEventMarkers.length ? selectedEventMarkers.map((selectedEventMarker) => (
+            <div key={selectedEventMarker.id}>
               <strong>{selectedEventMarker.label}</strong>
               <p><b>What occurred:</b> {selectedEventMarker.explanation}</p>
               <p><b>What caused it:</b> {selectedEventMarker.cause}</p>
               <p><b>Entities affected:</b> {selectedEventMarker.entities}</p>
               <p><b>Temporary or structural:</b> {selectedEventMarker.persistence}</p>
               <p><b>Possible responses:</b> {selectedEventMarker.responses}</p>
-            </>
-          ) : (
+            </div>
+          )) : (
             <p>No major threshold marker is triggered in this selected year.</p>
           )}
         </article>
@@ -772,10 +757,9 @@ function buildEventMarkers(timeline: ImmigrationSimulationYear[]) {
         responses: 'Increase skilled migration, improve training, raise participation and strengthen skills matching.',
       },
     ];
-    const marker = candidates.find((candidate) => candidate.triggered && !emitted.has(candidate.id));
-    if (!marker) return [];
-    emitted.add(marker.id);
-    return [marker];
+    const newMarkers = candidates.filter((candidate) => candidate.triggered && !emitted.has(candidate.id));
+    newMarkers.forEach((marker) => emitted.add(marker.id));
+    return newMarkers;
   });
 }
 

@@ -37,7 +37,7 @@ try {
   const modelConfig = await server.ssrLoadModule('/model/index.ts');
   const { evidenceProposals } = await server.ssrLoadModule('/policyIssues/housingPilot/evidence.ts');
   const { issueBriefs } = await server.ssrLoadModule('/policyIssues/issueBriefs.ts');
-  const { dieselResilience } = await server.ssrLoadModule('/policyIssues/programmes/dieselResilience.ts');
+  const { dieselResilience, dieselSupply } = await server.ssrLoadModule('/policyIssues/programmes/dieselResilience.ts');
   const { economicExercises } = await server.ssrLoadModule('/policyIssues/programmes/economic.ts');
   const { electricityMix, getElectricityMixSnapshot } = await server.ssrLoadModule('/policyIssues/programmes/electricityMix.ts');
   const { regionalElectricity } = await server.ssrLoadModule('/policyIssues/programmes/regionalElectricity.ts');
@@ -273,6 +273,23 @@ try {
     assert(deliveryLimit['unmet-diesel'].value === 180 && deliveryLimit['reserves-left'].value === 250, 'shortages can coincide with stock still in storage');
     const longDisruption = compare({ reserveDays: 16, disruptionDays: 60 });
     assert(longDisruption['unmet-diesel'].value === 440 && longDisruption['reserves-left'].value === 0, 'a longer disruption should exhaust the reserve');
+  });
+
+  test('daily diesel graphics reconcile with the comparison through delivery limits, partial days and empty reserves', () => {
+    const defaults = initialProgrammeInputs(dieselResilience.inputs);
+    for (const inputs of [defaults, referenceProgrammeInputs(dieselResilience.inputs, defaults),
+      { ...defaults, reserveDays: 0 }, { ...defaults, reserveDeliveryLimit: 0 },
+      { ...defaults, disruptionDays: 1 }, { ...defaults, finishedDieselLoss: 0, feedstockLoss: 0 }]) {
+      const supply = dieselSupply(inputs);
+      const rows = Object.fromEntries(dieselResilience.calculate(inputs).map(({ id, value }) => [id, value]));
+      const days = Array.from({ length: inputs.disruptionDays }, (_, i) => supply.onDay(i + 1));
+      const firstShortage = days.findIndex(({ unmet }) => unmet > 0);
+      assert(firstShortage === -1 ? supply.daysFullyCovered === days.length : firstShortage === Math.floor(supply.daysFullyCovered),
+        'first shortage should be the first day with any unmet demand');
+      assertClose(days.reduce((sum, d) => sum + d.unmet, 0), rows['unmet-diesel'], 0.00001, 'daily gaps reconcile');
+      assertClose(days.reduce((sum, d) => sum + d.delivered, 0), rows['reserves-used'], 0.00001, 'drawdown reconciles');
+      assertClose(days.at(-1).remaining, rows['reserves-left'], 0.00001, 'closing stock reconciles');
+    }
   });
 
   test('locally sourced inputs, alternative suppliers and lower diesel demand maintain supply under an import shock', () => {

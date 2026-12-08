@@ -1,6 +1,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import { evidenceProposals } from "../housingPilot/evidence";
 import { IssueBrief } from "../IssueBrief";
+import { StudyLinks } from "../StudyLinks";
+import dieselArt from "../../assets/diesel-study.webp";
+import healthArt from "../../assets/health-study.webp";
+import { DieselVisual } from "./DieselVisual";
+import { HealthCapacityVisual } from "./HealthCapacityVisual";
 import { issueBriefs } from "../issueBriefs";
 import { communityExercises } from "./community";
 import { compareProgramme, initialProgrammeInputs, type ProgrammeInputs } from "./comparison";
@@ -80,7 +85,10 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
   const visual = useRef<HTMLElement>(null);
   const settings = useRef<HTMLFormElement>(null);
   const [inspectionYear, setInspectionYear] = useState(applied.checkYear);
+  const [dieselDay, setDieselDay] = useState(1);
   const isEnergyMix = exercise.id === electricityMixId;
+  const isDiesel = exercise.id === dieselResilienceId;
+  const hasStudyGraphic = isDiesel || exercise.id === "preventive-health";
   const outcomes = compareProgramme(exercise, applied);
   const pending = exercise.inputs.some(({ id }) => draft[id].trim() === "" || Number(draft[id]) !== applied[id]);
   const simulationId = `${programmeSettingsPrefix}${exercise.id}`;
@@ -113,10 +121,11 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
     const values = Object.fromEntries(exercise.inputs.map(({ id }) => [id, Number(draft[id])]));
     onCompare(exercise.id, values);
     if (isEnergyMix) setInspectionYear(values.checkYear);
+    if (isDiesel) setDieselDay((day) => Math.min(day, values.disruptionDays));
     setAnnouncement("Comparison updated.");
-    const target = isEnergyMix ? visual.current : results.current;
+    const target = visual.current ?? results.current;
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView?.({ block: isEnergyMix ? "start" : "nearest" });
+    target?.scrollIntoView?.({ block: visual.current ? "start" : "nearest" });
   }
 
   function reset() {
@@ -124,6 +133,7 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
     setDraft(Object.fromEntries(exercise.inputs.map(({ id }) => [id, String(defaults[id])])));
     onCompare(exercise.id, defaults);
     if (isEnergyMix) setInspectionYear(defaults.checkYear);
+    if (isDiesel) setDieselDay(1);
     setAnnouncement("Illustrative defaults restored.");
   }
 
@@ -142,7 +152,23 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
             settings.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
             settings.current?.scrollIntoView({ block: 'start' });
           }} />
-      ) : <header className="panel programme-intro" id={simulationId}>
+      ) : hasStudyGraphic ? <section className="study-visual" id={simulationId} ref={visual} tabIndex={-1} aria-labelledby="illustrated-study-title">
+        <header className="study-hero">
+          <div><h2 tabIndex={-1} id="illustrated-study-title">{isDiesel ? 'How long will the diesel last?' : 'What limits enrolment at the clinic?'}</h2>
+            <p>{isDiesel ? 'Follow a hypothetical disruption day by day. Compare fuel in storage with the amount that reaches users. One ML is a million litres.'
+              : 'Compare the number of adults willing to join a hypothetical prevention programme with the places funding and staff can provide.'}</p>
+          </div>
+          <img src={isDiesel ? dieselArt : healthArt} width="1200" height="400" alt="" />
+        </header>
+        <div className="study-body">
+          {isDiesel ? <DieselVisual values={applied} day={dieselDay} onSelect={setDieselDay} /> : <HealthCapacityVisual values={applied} inputs={exercise.inputs} />}
+          {pending && <p className="programme-pending">Compare scenarios to apply your edited settings to this graphic.</p>}
+          <button className="study-link" type="button" onClick={() => {
+            settings.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+            settings.current?.scrollIntoView({ block: 'start' });
+          }}>Edit {isDiesel ? 'diesel' : 'programme'} settings <span aria-hidden="true">↓</span></button>
+        </div>
+      </section> : <header className="panel programme-intro" id={simulationId}>
         <h2 tabIndex={-1}>{exercise.title}</h2>
         <p>{exercise.description}</p>
         <dl className="programme-scope">
@@ -207,7 +233,8 @@ function ProgrammeComparison({ exercise, savedInputs, onCompare }: {
           </section>
           <details className="panel programme-method">
             <summary>Assumptions and scope</summary>
-            {isEnergyMix && <p>{exercise.description}</p>}
+            {(isEnergyMix || hasStudyGraphic) && <p>{exercise.description}</p>}
+            {hasStudyGraphic && <p>{guide.population} {guide.timeframe}</p>}
             <ul>{exercise.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
           </details>
         </div>
@@ -234,6 +261,7 @@ export function PolicyProposals({ selected, scenarios, onCompare }: {
             <EnergyMixLink />
             <p>Explore the long-term challenges identified in <em>Australian prosperity, wellbeing and resilience</em>. Choose a question to see what’s driving the issue, then test a policy response.</p>
           </header>
+          <StudyLinks />
           <ul className="programme-catalogue">
             {evidenceProposals.map(({ id }) => (
               <li className="panel programme-card" key={id}>

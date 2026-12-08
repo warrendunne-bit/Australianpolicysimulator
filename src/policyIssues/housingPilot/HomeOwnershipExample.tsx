@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import housingArt from '../../assets/housing-study.webp';
+import { HomeJourneyVisual } from './HomeJourneyVisual';
+import '../studyVisuals.css';
 import { housingOwnershipSection } from '../programmes/routes';
 import { compareFirstHome, defaultFirstHomeSettings, firstHomeAssumptions as assumptions } from './homeOwnership';
 
@@ -12,16 +15,18 @@ function formatSavingTime(months: number) {
 
 export function HomeOwnershipExample() {
   const [settings, setSettings] = useState(defaultFirstHomeSettings);
-  const { nearer, farther, renting, monthlyDepositSavings } = compareFirstHome(settings);
+  const comparison = compareFirstHome(settings);
+  const { nearer, farther, renting, monthlyDepositSavings } = comparison;
   const housingOptions = [renting, nearer, farther];
 
   return (
     <section className="panel pilot-results pilot-ownership" id={housingOwnershipSection} aria-labelledby="home-ownership-title">
-      <header className="pilot-result-heading">
+      <header className="study-hero">
         <div>
           <h3 id="home-ownership-title" tabIndex={-1}>Could this household buy close to work?</h3>
           <p>Compare staying in a rental with buying nearer to work or farther away. Try a lower price near work, a smaller deposit or a higher mortgage rate.</p>
         </div>
+        <img src={housingArt} width="1200" height="400" alt="" />
       </header>
       <div className="pilot-settings ownership-settings" role="group" aria-label="First-home assumptions">
         <div className="year-select">
@@ -43,6 +48,7 @@ export function HomeOwnershipExample() {
           </select>
         </div>
       </div>
+      <HomeJourneyVisual comparison={comparison} />
       <div className="table-wrap pilot-table" role="region" aria-label="First-home budget comparison" tabIndex={0}>
         <table>
           <caption>One household on {money.format(assumptions.monthlyTakeHomePay)} a month after tax</caption>

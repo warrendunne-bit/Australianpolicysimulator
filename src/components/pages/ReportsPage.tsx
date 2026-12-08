@@ -73,7 +73,7 @@ export function ReportsPage({
       <NationalReports outcomes={outcomes} selectedYear={selectedYear} />
       <PlaybackControls hasPendingChanges={hasPendingDecisionChanges} isPlaying={isPlaying} maxYear={maxYear} selectedYear={selectedYear} onStart={onStart} onPlayPause={onPlayPause} onStepBack={onStepBack} onStepForward={onStepForward} onYearChange={onYearChange} />
       <SuccessScorePanel score={successScore} weights={successWeights} change={successScoreChange} hasStarted onChange={onSuccessWeightChange} />
-      <BaselineComparisonPanel comparison={baselineComparison} />
+      <BaselineComparisonPanel comparison={baselineComparison} selectedYear={selectedYear} onYearChange={onYearChange} />
       <CurrentYearFactorPanel outcomes={outcomes} previousOutcomes={previousAnnualOutcome} selectedYear={selectedYear} successScore={successScore} previousSuccessScore={previousSuccessScore} />
       <section className="section-block">
         <h2>Annual Narrative Explanation</h2>

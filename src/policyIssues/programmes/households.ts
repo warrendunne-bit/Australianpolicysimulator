@@ -85,6 +85,13 @@ const incomeSecurity: PolicyExercise = {
   ],
 };
 
+export function preventionCapacity({ eligibleAdults, takeUp, fundedPlaces, staff, staffCapacity }: Readonly<Record<string, number>>) {
+  const willingAdults = Math.round(eligibleAdults * fraction(takeUp));
+  const staffedPlaces = staff * staffCapacity;
+  const participants = Math.min(willingAdults, fundedPlaces, staffedPlaces);
+  return { willingAdults, fundedPlaces, staffedPlaces, participants, waiting: willingAdults - participants };
+}
+
 const preventiveHealth: PolicyExercise = {
   id: "preventive-health",
   title: "Targeted prevention programme",
@@ -99,15 +106,15 @@ const preventiveHealth: PolicyExercise = {
     { id: "baselineRisk", label: "Assumed three-year risk without the programme", unit: "%", initial: 15, min: 0, max: 100, step: 1 },
     { id: "effect", label: "Assumed relative risk reduction for participants", unit: "%", initial: 20, min: 0, max: 100, step: 1, description: "Illustrative. Set to zero to compare reach and spending alone." },
   ],
-  calculate: ({ eligibleAdults, takeUp, fundedPlaces, staff, staffCapacity, costPerParticipant, baselineRisk, effect }) => {
-    const willingAdults = Math.round(eligibleAdults * fraction(takeUp));
-    const participants = Math.min(willingAdults, fundedPlaces, staff * staffCapacity);
+  calculate: (values) => {
+    const { eligibleAdults, costPerParticipant, baselineRisk, effect } = values;
+    const { participants, waiting } = preventionCapacity(values);
     const expectedWithoutProgramme = eligibleAdults * fraction(baselineRisk);
     const expectedCasesAvoided = participants * fraction(baselineRisk) * fraction(effect);
 
     return [
       { id: "participants", label: "Adults receiving prevention services", value: participants, unit: "people" },
-      { id: "waiting", label: "Willing adults without a place", value: willingAdults - participants, unit: "people" },
+      { id: "waiting", label: "Willing adults without a place", value: waiting, unit: "people" },
       { id: "spending", label: "Programme delivery cost", value: participants * costPerParticipant / dollarsPerMillion, unit: "A$ million", decimals: 2 },
       { id: "expected-cases", label: "Expected new cases over three years", value: Math.max(0, expectedWithoutProgramme - expectedCasesAvoided), unit: "cases", decimals: 1 },
       { id: "expected-avoided", label: "Expected cases avoided over three years", value: expectedCasesAvoided, unit: "cases", decimals: 1, description: "Compared with offering the programme to none of this cohort." },

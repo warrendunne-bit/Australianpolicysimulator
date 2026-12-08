@@ -1,6 +1,36 @@
 import { round } from '../core/modelMath';
+import type { ProgrammeInputs } from './comparison';
 import { dieselResilienceId, energyIssueId } from './routes';
 import type { PolicyExercise } from './types';
+
+export function dieselSupply({
+  reserveDays, localProduction, localInputs, alternativeImports, demandReduction, reserveDeliveryLimit,
+  usualDemand, finishedDieselLoss, feedstockLoss, disruptionDays,
+}: ProgrammeInputs) {
+  const dailyDemand = usualDemand * (100 - demandReduction) / 100;
+  const normalLocalProduction = usualDemand * localProduction / 100;
+  const dieselFromLocalInputs = normalLocalProduction * localInputs / 100;
+  const dieselFromImportedInputs = (normalLocalProduction - dieselFromLocalInputs) * (100 - feedstockLoss) / 100;
+  const continuedLocalProduction = dieselFromLocalInputs + dieselFromImportedInputs;
+  const normalImports = usualDemand - normalLocalProduction;
+  const unaffectedImports = normalImports * alternativeImports / 100;
+  const continuedImports = unaffectedImports + (normalImports - unaffectedImports) * (100 - finishedDieselLoss) / 100;
+  const dailyShortfall = Math.max(0, round(dailyDemand - continuedLocalProduction - continuedImports, 6));
+  const reserveVolume = usualDemand * reserveDays;
+  const reserveDrawPerDay = Math.min(dailyShortfall, reserveDeliveryLimit);
+  const daysFullyCovered = dailyShortfall === 0 ? disruptionDays
+    : dailyShortfall > reserveDeliveryLimit ? 0 : Math.min(disruptionDays, reserveVolume / dailyShortfall);
+  function stockAfter(days: number) {
+    return Math.max(0, round(reserveVolume - reserveDrawPerDay * days, 6));
+  }
+  function onDay(day: number) {
+    const remaining = stockAfter(day);
+    const delivered = round(stockAfter(day - 1) - remaining, 6);
+    return { remaining, delivered, unmet: round(dailyShortfall - delivered, 6) };
+  }
+  return { dailyDemand, continuedLocalProduction, dieselFromLocalInputs, continuedImports, dailyShortfall,
+    reserveVolume, daysFullyCovered, stockAfter, onDay };
+}
 
 export const dieselResilience: PolicyExercise = {
   id: dieselResilienceId,
@@ -29,28 +59,12 @@ export const dieselResilience: PolicyExercise = {
     { id: 'feedstockLoss', label: 'Drop in imported inputs for Australian diesel production', unit: '%', initial: 60, min: 0, max: 100, step: 1 },
     { id: 'holdingCost', label: 'Annual cost to hold a litre in reserve', unit: 'A$ per litre', initial: 0.08, min: 0, max: 1, step: 0.01 },
   ],
-  calculate: ({
-    reserveDays, localProduction, localInputs, alternativeImports, demandReduction, reserveDeliveryLimit,
-    usualDemand, disruptionDays, finishedDieselLoss, feedstockLoss, holdingCost,
-  }) => {
-    const dailyDemand = usualDemand * (100 - demandReduction) / 100;
-    const normalLocalProduction = usualDemand * localProduction / 100;
-    const dieselFromLocalInputs = normalLocalProduction * localInputs / 100;
-    const dieselFromImportedInputs = (normalLocalProduction - dieselFromLocalInputs) * (100 - feedstockLoss) / 100;
-    const continuedLocalProduction = dieselFromLocalInputs + dieselFromImportedInputs;
-
-    const normalImports = usualDemand - normalLocalProduction;
-    const unaffectedImports = normalImports * alternativeImports / 100;
-    const continuedImports = unaffectedImports + (normalImports - unaffectedImports) * (100 - finishedDieselLoss) / 100;
-    const dailyShortfall = Math.max(0, round(dailyDemand - continuedLocalProduction - continuedImports, 6));
-
-    const reserveVolume = usualDemand * reserveDays;
-    const reserveDrawPerDay = Math.min(dailyShortfall, reserveDeliveryLimit);
-    const reservesUsed = Math.min(reserveVolume, reserveDrawPerDay * disruptionDays);
+  calculate: (values) => {
+    const { disruptionDays, holdingCost } = values;
+    const { dailyDemand, continuedLocalProduction, dieselFromLocalInputs, continuedImports, dailyShortfall,
+      reserveVolume, daysFullyCovered, stockAfter } = dieselSupply(values);
+    const reservesUsed = reserveVolume - stockAfter(disruptionDays);
     const unmetDemand = round(dailyShortfall * disruptionDays - reservesUsed, 6);
-    const daysFullyCovered = dailyShortfall === 0
-      ? disruptionDays
-      : dailyShortfall > reserveDeliveryLimit ? 0 : Math.min(disruptionDays, reserveVolume / dailyShortfall);
 
     return [
       { id: 'unmet-diesel', label: 'Diesel demand left unmet during the disruption', value: unmetDemand, unit: 'ML', decimals: 1 },

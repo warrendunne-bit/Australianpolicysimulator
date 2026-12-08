@@ -3609,7 +3609,12 @@ input[type="range"] {
   min-width: min(100%, 560px);
 }
 
-.main-chart-card select {
+.baseline-measure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.baseline-panel { color: #213e40; }
+.baseline-panel .comparison-trend { --trend-choice: #276e58; --trend-base: #596782; margin-block: 4px; }
+.immigration-guided, .immigration-guided .simulation-stage { grid-template-columns: minmax(0, 1fr); }
+.immigration-guided .panel-heading-row { flex-wrap: wrap; }
+.baseline-measure select, .main-chart-card select {
   border: 1px solid rgba(133, 210, 219, 0.22);
   border-radius: 10px;
   background: #081a26;
@@ -3862,6 +3867,8 @@ summary:focus-visible {
   .app-shell {
     width: min(100% - 16px, 1880px);
   }
+  .immigration-guided .main-results-layout, .immigration-guided .score-summary-panel { grid-template-columns: minmax(0, 1fr); }
+  .immigration-guided .compact-controls { min-width: 0; }
 
   .game-nav {
     justify-content: flex-start;
